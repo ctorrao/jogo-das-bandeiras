@@ -530,10 +530,19 @@ function flagBrasil(){
     [44,44.2,0.5]
   ];
   stars.forEach(function(p){ s += star(p[0], p[1], p[2], "#ffffff"); });
-  s += '<path d="M31.7,34.7 Q45,27.1 58.7,23.6 L59.5,27.8 Q45.7,31.6 32.5,38.8 Z" fill="#ffffff"/>';
-  s += '<text x="45.4" y="31.6" font-family="Arial Narrow, Arial, sans-serif" font-size="3.5" '
-     + 'font-weight="700" fill="#009739" text-anchor="middle" textLength="26.5" '
-     + 'lengthAdjust="spacingAndGlyphs" transform="rotate(-13 45.4 30.3)">ORDEM E PROGRESSO</text>';
+  /* Faixa branca curva recortada pelo círculo azul e o lema a
+     seguir a mesma curva (textPath), centrado na faixa — o texto
+     reto rodado saía da faixa e perdia-se sobre o azul. Os ids
+     levam __UID__, substituído em flagSVG() por um número único,
+     para a mesma bandeira poder aparecer várias vezes na página. */
+  s += '<defs><clipPath id="brasil-circulo-__UID__"><circle cx="45" cy="30" r="15"/></clipPath>'
+     + '<path id="brasil-faixa-__UID__" d="M30.5,36.4 Q45,29.8 60,23.8" fill="none"/></defs>';
+  s += '<g clip-path="url(#brasil-circulo-__UID__)">'
+     + '<path d="M30.5,36.4 Q45,29.8 60,23.8" fill="none" stroke="#ffffff" stroke-width="5"/></g>';
+  s += '<text font-family="Arial Narrow, Arial, sans-serif" font-size="2.5" '
+     + 'font-weight="800" fill="#009739" letter-spacing="0.05">'
+     + '<textPath href="#brasil-faixa-__UID__" startOffset="50%" text-anchor="middle" '
+     + 'dominant-baseline="central">ORDEM E PROGRESSO</textPath></text>';
   return s;
 }
 
@@ -728,8 +737,12 @@ var FLAGS = {
     + star(49, 30, 7.5, "#ffffff", 180)
 };
 
+var flagSeq = 0;
 function flagSVG(id){
-  return '<svg viewBox="0 0 90 60" role="img" aria-hidden="true">' + FLAGS[id] + '</svg>';
+  /* __UID__ torna únicos os ids internos (ex.: faixa do Brasil)
+     quando a mesma bandeira aparece mais do que uma vez. */
+  var art = FLAGS[id].split("__UID__").join(++flagSeq);
+  return '<svg viewBox="0 0 90 60" role="img" aria-hidden="true">' + art + '</svg>';
 }
 
 /* ================= países ================= */
