@@ -1,0 +1,25 @@
+{
+  "name": "Jogo das Bandeiras",
+  "short_name": "Bandeiras",
+  "description": "Jogo de adivinhar bandeiras para crianças de 4 anos, em português, com pista das cores, estrelas e confete.",
+  "lang": "pt-PT",
+  "dir": "ltr",
+  "display": "standalone",
+  "orientation": "any",
+  "scope": "./",
+  "start_url": "./index.html",
+  "background_color": "#e6f8ff",
+  "theme_color": "#7fd4f7",
+  "categories": [
+    "education",
+    "entertainment"
+  ],
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

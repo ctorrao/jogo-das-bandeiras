@@ -1,0 +1,837 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<meta name="description" content="Jogo de adivinhar bandeiras para crianças de 4 anos: a coruja Lila pergunta em voz alta, em português, e a criança toca na bandeira certa. Com pista das cores, estrelas e confete — sem tempo limite e sem perder, só tentar outra vez." />
+<!-- PWA: instalável no ecrã principal e jogável offline.
+     O manifesto e os ícones vivem em assets/; o service worker
+     é o sw.js na raiz do site, ao lado deste ficheiro. -->
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#7fd4f7" />
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b2340" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="Bandeiras" />
+<link rel="icon" type="image/svg+xml" href="icon.svg" />
+<link rel="apple-touch-icon" href="icon.svg" />
+<title>Jogo das Bandeiras</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --sky-top:#7fd4f7; --sky-bottom:#e6f8ff;
+    --ink:#123a52; --ink-soft:#3d6a86;
+    --bubble:#ffffff; --card:#ffffff;
+    --sun:#ffd93b; --hill:#7ed491; --hill2:#4fbf72;
+    --accent:#ff7a59; --accent-dark:#e85d3d;
+    --teal:#0ea5b7; --gold:#ffb703;
+    --shadow:0 10px 24px rgba(18,58,82,.18);
+    --cloud:rgba(255,255,255,.9);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --sky-top:#0b2340; --sky-bottom:#173d63;
+      --ink:#eaf6ff; --ink-soft:#a9cbe4;
+      --bubble:#16324f; --card:#f4f9fd;
+      --sun:#ffe9a3; --hill:#14532d; --hill2:#0f4023;
+      --shadow:0 10px 24px rgba(0,0,0,.45);
+      --cloud:rgba(255,255,255,.14);
+    }
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:"Nunito",system-ui,sans-serif;
+    color:var(--ink);
+    background:linear-gradient(180deg,var(--sky-top),var(--sky-bottom) 70%);
+    min-height:100dvh;
+    overflow-x:hidden;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+  button:focus-visible{outline:4px solid var(--gold);outline-offset:3px}
+
+  /* ---------- cenário ---------- */
+  .sun{position:fixed;top:26px;right:30px;width:74px;height:74px;border-radius:50%;
+    background:var(--sun);box-shadow:0 0 0 16px rgba(255,217,59,.25),0 0 60px rgba(255,217,59,.55);
+    pointer-events:none;z-index:0}
+  .cloud{position:fixed;background:var(--cloud);border-radius:999px;pointer-events:none;z-index:0;
+    animation:drift linear infinite}
+  .cloud::before,.cloud::after{content:"";position:absolute;background:inherit;border-radius:50%}
+  .cloud::before{width:55%;height:170%;left:16%;top:-95%}
+  .cloud::after{width:38%;height:120%;right:14%;top:-60%}
+  .cloud.c1{width:130px;height:36px;top:64px;left:-160px;animation-duration:75s}
+  .cloud.c2{width:90px;height:26px;top:150px;left:-120px;animation-duration:105s;animation-delay:-40s}
+  .cloud.c3{width:160px;height:42px;top:34px;left:-200px;animation-duration:130s;animation-delay:-80s}
+  @keyframes drift{to{transform:translateX(calc(100vw + 420px))}}
+  .hills{position:fixed;left:0;right:0;bottom:0;width:100%;height:110px;z-index:0;pointer-events:none}
+  .hills .h1{fill:var(--hill)} .hills .h2{fill:var(--hill2)}
+
+  main{position:relative;z-index:1;max-width:880px;margin:0 auto;padding:18px 16px 130px}
+  .screen{display:none}
+  .screen.active{display:block;animation:pop .35s ease}
+  @keyframes pop{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
+
+  /* ---------- coruja ---------- */
+  .owl{flex:none;line-height:0}
+  .owl svg{width:100%;height:auto;display:block;overflow:visible}
+  .owl .eye{transform-box:fill-box;transform-origin:center;animation:blink 4.6s infinite}
+  @keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.08)}}
+  .owl .wing-r{transform-box:fill-box;transform-origin:15% 15%}
+  .owl.celebrate{animation:hop .55s ease 3}
+  .owl.celebrate .wing-r{animation:wave .55s ease 3}
+  @keyframes hop{0%,100%{transform:translateY(0)}40%{transform:translateY(-16px)}}
+  @keyframes wave{0%,100%{transform:rotate(0)}50%{transform:rotate(-38deg)}}
+  .owl.bob{animation:bob 3.2s ease-in-out infinite}
+  @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+
+  /* ---------- ecrã inicial ---------- */
+  .start-hero{display:flex;align-items:center;gap:8px;justify-content:center;margin-top:2vh}
+  .start-hero .owl{width:min(190px,42vw)}
+  .bubble{position:relative;background:var(--bubble);border-radius:26px;padding:18px 20px;
+    box-shadow:var(--shadow);max-width:420px}
+  .bubble::before{content:"";position:absolute;left:-13px;top:50%;transform:translateY(-50%);
+    border:8px solid transparent;border-right:14px solid var(--bubble);border-left:none}
+  .bubble h1{font-family:"Baloo 2",cursive;font-size:clamp(28px,6vw,42px);line-height:1.08;margin:0 0 6px;font-weight:800}
+  .bubble p{margin:0;font-size:clamp(16px,3.6vw,20px);font-weight:700;color:var(--ink-soft)}
+  .hear-btn{margin-top:14px;display:inline-flex;align-items:center;gap:10px;min-height:52px;
+    padding:10px 20px;border-radius:999px;background:var(--teal);color:#fff;
+    font-family:"Baloo 2",cursive;font-size:19px;font-weight:700;box-shadow:0 6px 0 rgba(0,0,0,.16)}
+  .hear-btn:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.16)}
+  .hear-btn svg{width:24px;height:24px;fill:#fff}
+
+  .modes{display:flex;gap:18px;justify-content:center;flex-wrap:wrap;margin-top:34px}
+  .mode{flex:1 1 260px;max-width:370px;background:var(--card);color:#123a52;border-radius:30px;
+    padding:24px 22px 22px;text-align:center;box-shadow:var(--shadow);
+    border:5px solid transparent;transition:transform .15s ease}
+  .mode:hover{transform:translateY(-4px) rotate(-.5deg)}
+  .mode:active{transform:scale(.97)}
+  .mode.easy{border-color:#4fbf72}
+  .mode.hard{border-color:#ff7a59}
+  .mode .stars{font-size:26px;letter-spacing:5px;color:var(--gold);line-height:1}
+  .mode .stars .off{color:#dbe7ef}
+  .mode h2{font-family:"Baloo 2",cursive;font-size:34px;margin:8px 0 4px;font-weight:800}
+  .mode p{margin:0 0 16px;font-weight:800;color:#3d6a86;font-size:16.5px}
+  .mode .samples{display:flex;gap:10px;justify-content:center}
+  .mode .samples .mini{display:block;width:76px;border-radius:10px;overflow:hidden;box-shadow:0 3px 10px rgba(18,58,82,.25);
+    border:2px solid #e3eef5;line-height:0}
+  .mode .samples .mini svg{width:100%;height:auto;display:block}
+  .mode .go{margin-top:18px;display:inline-block;font-family:"Baloo 2",cursive;font-size:21px;font-weight:700;
+    color:#fff;padding:10px 30px;border-radius:999px}
+  .mode.easy .go{background:#35a35c;box-shadow:0 5px 0 #24703e}
+  .mode.hard .go{background:var(--accent);box-shadow:0 5px 0 var(--accent-dark)}
+  .start-note{text-align:center;margin-top:26px;font-weight:800;color:var(--ink-soft);font-size:15.5px}
+
+  /* ---------- instalar (PWA) ---------- */
+  .install-card{text-align:center;margin:16px auto 0;max-width:560px;background:var(--bubble);
+    border-radius:24px;padding:16px 18px;box-shadow:var(--shadow)}
+  .install-card[hidden]{display:none}
+  .install-card p{margin:0;font-weight:800;color:var(--ink-soft);font-size:15.5px}
+  .install-btn{margin-top:12px;min-height:56px;padding:12px 32px;border-radius:999px;
+    background:#35a35c;color:#fff;font-family:"Baloo 2",cursive;font-size:21px;font-weight:800;
+    box-shadow:0 6px 0 #24703e}
+  .install-btn[hidden]{display:none}
+  .install-btn:active{transform:translateY(4px);box-shadow:0 2px 0 #24703e}
+
+  /* ---------- ecrã de jogo ---------- */
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .round-btn{width:56px;height:56px;border-radius:50%;background:var(--bubble);box-shadow:var(--shadow);
+    display:grid;place-items:center;flex:none;transition:transform .12s}
+  .round-btn:active{transform:scale(.92)}
+  .round-btn svg{width:28px;height:28px;fill:var(--ink)}
+  .star-track{display:flex;gap:6px;background:var(--bubble);border-radius:999px;padding:9px 18px;box-shadow:var(--shadow)}
+  .star-track svg{width:32px;height:32px;fill:#d7e6f0;transition:transform .3s}
+  .star-track svg.on{fill:var(--gold);filter:drop-shadow(0 2px 3px rgba(255,183,3,.6))}
+  .star-track svg.just{animation:starPop .6s ease}
+  @keyframes starPop{0%{transform:scale(.4) rotate(-40deg)}60%{transform:scale(1.55) rotate(14deg)}100%{transform:scale(1)}}
+
+  .ask{display:flex;align-items:center;gap:6px;justify-content:center;margin-top:14px}
+  .ask .owl{width:min(118px,27vw)}
+  .ask .bubble{padding:14px 18px}
+  .ask .bubble .q{font-family:"Baloo 2",cursive;font-size:clamp(21px,5vw,30px);font-weight:800;line-height:1.15;margin:0}
+  .ask .bubble .q b{color:var(--accent-dark)}
+  @media (prefers-color-scheme: dark){.ask .bubble .q b{color:#ffb59d}}
+  .repeat-btn{margin-top:10px;display:inline-flex;align-items:center;gap:8px;min-height:48px;
+    padding:8px 18px;border-radius:999px;background:var(--teal);color:#fff;
+    font-family:"Baloo 2",cursive;font-size:17.5px;font-weight:700;box-shadow:0 5px 0 rgba(0,0,0,.16)}
+  .repeat-btn:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.16)}
+  .repeat-btn svg{width:22px;height:22px;fill:#fff}
+  .repeat-btn.pulse{animation:pulse 1s ease 2}
+  @keyframes pulse{50%{transform:scale(1.09)}}
+
+  .clue{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:14px;min-height:40px;
+    font-weight:900;font-size:18px}
+  .clue .dots{display:flex;gap:7px}
+  .clue .dot{width:27px;height:27px;border-radius:50%;border:3px solid var(--bubble);
+    box-shadow:0 2px 7px rgba(18,58,82,.35)}
+  .clue.hidden{visibility:hidden}
+
+  .flags{display:flex;flex-wrap:wrap;justify-content:center;column-gap:16px;row-gap:32px;margin-top:16px}
+  .flag-card{position:relative;width:calc(50% - 8px);max-width:300px;background:var(--card);
+    border-radius:22px;padding:10px;box-shadow:var(--shadow);border:5px solid transparent;
+    transition:transform .15s ease,opacity .3s,border-color .2s;line-height:0}
+  @media (min-width:700px){.flag-card{width:calc(33.333% - 11px)}}
+  .flag-card:hover{transform:translateY(-4px)}
+  .flag-card:active{transform:scale(.96)}
+  .flag-card .flag{display:block;border-radius:13px;overflow:hidden;border:2px solid #dfeaf2}
+  .flag-card .flag svg{width:100%;height:auto;display:block}
+  .flag-card .name{position:absolute;left:50%;bottom:-14px;transform:translateX(-50%) translateY(8px);
+    background:#123a52;color:#fff;font-family:"Baloo 2",cursive;font-weight:700;font-size:17px;
+    padding:4px 16px;border-radius:999px;white-space:nowrap;opacity:0;pointer-events:none;
+    transition:opacity .3s,transform .3s;line-height:1.35;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+  .flags.reveal .flag-card .name{opacity:1;transform:translateX(-50%) translateY(0)}
+  .flag-card.wrong{opacity:.38;filter:saturate(.4)}
+  .flag-card.shake{animation:shake .45s ease}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-9px) rotate(-1.4deg)}75%{transform:translateX(9px) rotate(1.4deg)}}
+  .flag-card.correct{border-color:#35a35c;animation:correctBounce .7s ease;z-index:2}
+  @keyframes correctBounce{0%{transform:scale(1)}35%{transform:scale(1.1) rotate(-1.5deg)}65%{transform:scale(1.05) rotate(1.2deg)}100%{transform:scale(1.06)}}
+  .flag-card.glow{animation:glowPulse 1s ease-in-out infinite}
+  @keyframes glowPulse{0%,100%{box-shadow:0 0 0 0 rgba(255,183,3,.0),var(--shadow)}
+    50%{box-shadow:0 0 0 9px rgba(255,183,3,.75),0 0 34px rgba(255,183,3,.8)}}
+
+  .next-row{display:flex;justify-content:center;margin-top:38px;min-height:64px}
+  .next-btn{display:none;align-items:center;gap:10px;min-height:62px;padding:12px 38px;border-radius:999px;
+    background:#35a35c;color:#fff;font-family:"Baloo 2",cursive;font-size:25px;font-weight:800;
+    box-shadow:0 7px 0 #24703e;animation:pop .3s ease}
+  .next-btn.show{display:inline-flex}
+  .next-btn:active{transform:translateY(5px);box-shadow:0 2px 0 #24703e}
+
+  /* ---------- festa ---------- */
+  .party{text-align:center;margin-top:4vh}
+  .party .owl{width:min(210px,52vw);margin:0 auto}
+  .party h1{font-family:"Baloo 2",cursive;font-size:clamp(38px,9vw,58px);margin:10px 0 2px;font-weight:800}
+  .party p{font-size:20px;font-weight:800;color:var(--ink-soft);margin:0 0 8px}
+  .party .big-stars{display:flex;justify-content:center;gap:8px;margin:14px 0 6px}
+  .party .big-stars svg{width:52px;height:52px;fill:var(--gold);filter:drop-shadow(0 4px 6px rgba(255,183,3,.55));
+    animation:starPop .7s ease both}
+  .party .big-stars svg:nth-child(2){animation-delay:.12s}.party .big-stars svg:nth-child(3){animation-delay:.24s}
+  .party .big-stars svg:nth-child(4){animation-delay:.36s}.party .big-stars svg:nth-child(5){animation-delay:.48s}
+  .party .actions{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;margin-top:26px}
+  .big-btn{min-height:64px;padding:14px 34px;border-radius:999px;font-family:"Baloo 2",cursive;
+    font-size:24px;font-weight:800;color:#fff}
+  .big-btn.green{background:#35a35c;box-shadow:0 7px 0 #24703e}
+  .big-btn.orange{background:var(--accent);box-shadow:0 7px 0 var(--accent-dark)}
+  .big-btn:active{transform:translateY(5px);box-shadow:0 2px 0 rgba(0,0,0,.25)}
+
+  .confetti{position:fixed;top:-24px;z-index:50;pointer-events:none;border-radius:3px;
+    animation:fall linear forwards}
+  @keyframes fall{to{transform:translate(var(--sway),110dvh) rotate(var(--spin));opacity:.9}}
+
+  @media (prefers-reduced-motion: reduce){
+    .cloud,.owl .eye,.owl.bob{animation:none}
+    .screen.active,.flag-card.correct,.party .big-stars svg{animation:none}
+  }
+</style>
+</head>
+<body>
+<div class="sun" aria-hidden="true"></div>
+<div class="cloud c1" aria-hidden="true"></div>
+<div class="cloud c2" aria-hidden="true"></div>
+<div class="cloud c3" aria-hidden="true"></div>
+<svg class="hills" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true">
+  <path class="h1" d="M0,70 Q240,10 520,55 T1040,45 T1440,70 L1440,120 L0,120 Z"/>
+  <path class="h2" d="M0,95 Q320,45 700,85 T1440,90 L1440,120 L0,120 Z"/>
+</svg>
+
+<main>
+  <!-- ======= INÍCIO ======= -->
+  <section class="screen active" id="screen-start">
+    <div class="start-hero">
+      <div class="owl bob" data-owl aria-hidden="true"></div>
+      <div class="bubble">
+        <h1>Jogo das Bandeiras</h1>
+        <p>Olá! Eu sou a coruja Lila. Vamos descobrir bandeiras juntos?</p>
+        <button class="hear-btn" id="btn-ola" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>
+          Ouvir a Lila
+        </button>
+      </div>
+    </div>
+
+    <div class="modes">
+      <button class="mode easy" id="btn-easy" type="button">
+        <div class="stars" aria-hidden="true">★<span class="off">★★</span></div>
+        <h2>Fácil</h2>
+        <p>8 bandeiras conhecidas,<br>com pista das cores</p>
+        <div class="samples" data-samples="portugal,espanha,japao"></div>
+        <span class="go">▶ Jogar</span>
+      </button>
+      <button class="mode hard" id="btn-hard" type="button">
+        <div class="stars" aria-hidden="true">★★★</div>
+        <h2>Mais difícil</h2>
+        <p>23 bandeiras do mundo inteiro,<br>sem pista</p>
+        <div class="samples" data-samples="brasil,canada,grecia"></div>
+        <span class="go">▶ Jogar</span>
+      </button>
+    </div>
+    <p class="start-note">Junta 5 estrelas para fazeres uma festa! Não há maneira de perder — é só tocar e descobrir.</p>
+
+    <div class="install-card" id="install-card" hidden>
+      <p id="install-text">Instala o jogo no telemóvel ou tablet para abrir como uma app, mesmo sem internet.</p>
+      <button class="install-btn" id="btn-install" type="button" hidden>Instalar a app</button>
+    </div>
+  </section>
+
+  <!-- ======= JOGO ======= -->
+  <section class="screen" id="screen-game">
+    <div class="topbar">
+      <button class="round-btn" id="btn-home" type="button" aria-label="Voltar ao início">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 8h-3v9h-4v-6H10v6H6v-9H3l9-8z"/></svg>
+      </button>
+      <div class="star-track" id="star-track" aria-label="Estrelas juntas"></div>
+      <button class="round-btn" id="btn-sound" type="button" aria-label="Ligar ou desligar o som"></button>
+    </div>
+
+    <div class="ask">
+      <div class="owl" id="game-owl" data-owl aria-hidden="true"></div>
+      <div class="bubble">
+        <p class="q" id="question">Onde está a bandeira?</p>
+        <button class="repeat-btn" id="btn-repeat" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>
+          Ouvir outra vez
+        </button>
+      </div>
+    </div>
+
+    <div class="clue" id="clue"></div>
+    <div class="flags" id="flags"></div>
+
+    <div class="next-row">
+      <button class="next-btn" id="btn-next" type="button">Seguinte ➜</button>
+    </div>
+  </section>
+
+  <!-- ======= FESTA ======= -->
+  <section class="screen" id="screen-party">
+    <div class="party">
+      <div class="owl celebrate" data-owl aria-hidden="true"></div>
+      <h1>Parabéns!</h1>
+      <p>Juntaste as 5 estrelas.<br>És uma estrela das bandeiras!</p>
+      <div class="big-stars" id="party-stars"></div>
+      <div class="actions">
+        <button class="big-btn green" id="btn-again" type="button">↻ Jogar outra vez</button>
+        <button class="big-btn orange" id="btn-change" type="button">Mudar de nível</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+/* ================= bandeiras (SVG desenhado, 90x60) ================= */
+function star(cx, cy, r, fill, rot){
+  rot = rot || -90;
+  var pts = [];
+  for (var i = 0; i < 10; i++){
+    var rad = (i % 2 === 0) ? r : r * 0.45;
+    var a = (rot + i * 36) * Math.PI / 180;
+    pts.push((cx + rad * Math.cos(a)).toFixed(1) + "," + (cy + rad * Math.sin(a)).toFixed(1));
+  }
+  return '<polygon points="' + pts.join(" ") + '" fill="' + fill + '"/>';
+}
+function v3(a,b,c){return '<rect width="30" height="60" fill="'+a+'"/><rect x="30" width="30" height="60" fill="'+b+'"/><rect x="60" width="30" height="60" fill="'+c+'"/>';}
+function h3(a,b,c){return '<rect width="90" height="20" fill="'+a+'"/><rect y="20" width="90" height="20" fill="'+b+'"/><rect y="40" width="90" height="20" fill="'+c+'"/>';}
+function nordic(bg, cross){
+  return '<rect width="90" height="60" fill="'+bg+'"/><rect x="24" width="13" height="60" fill="'+cross+'"/><rect y="23.5" width="90" height="13" fill="'+cross+'"/>';
+}
+
+var FLAGS = {
+  "portugal": '<rect width="36" height="60" fill="#046A38"/><rect x="36" width="54" height="60" fill="#DA291C"/>'
+    + '<circle cx="36" cy="30" r="12" fill="#FFE900"/><circle cx="36" cy="30" r="7.5" fill="#DA291C"/>'
+    + '<rect x="32.5" y="25" width="7" height="10" rx="2" fill="#fff"/>',
+  "espanha": '<rect width="90" height="60" fill="#AA151B"/><rect y="15" width="90" height="30" fill="#F1BF00"/>'
+    + '<rect x="19" y="23" width="9" height="14" rx="3" fill="#AA151B"/><rect x="19" y="20" width="9" height="4" rx="1.5" fill="#AA151B"/>',
+  "franca": v3("#0055A4","#ffffff","#EF4135"),
+  "alemanha": h3("#000000","#DD0000","#FFCC00"),
+  "italia": v3("#008C45","#ffffff","#CD212A"),
+  "reino-unido": '<rect width="90" height="60" fill="#012169"/>'
+    + '<path d="M0,0 L90,60 M90,0 L0,60" stroke="#fff" stroke-width="12"/>'
+    + '<path d="M0,0 L90,60 M90,0 L0,60" stroke="#C8102E" stroke-width="4.5"/>'
+    + '<rect x="36" width="18" height="60" fill="#fff"/><rect y="21" width="90" height="18" fill="#fff"/>'
+    + '<rect x="39.5" width="11" height="60" fill="#C8102E"/><rect y="24.5" width="90" height="11" fill="#C8102E"/>',
+  "brasil": '<rect width="90" height="60" fill="#009739"/>'
+    + '<polygon points="45,5 84,30 45,55 6,30" fill="#FEDD00"/>'
+    + '<circle cx="45" cy="30" r="13" fill="#012169"/>'
+    + '<path d="M33,25 Q45,33 57,27 L57,31 Q45,37 33,29 Z" fill="#fff"/>'
+    + '<circle cx="41" cy="37" r="1.4" fill="#fff"/><circle cx="49" cy="39" r="1.4" fill="#fff"/><circle cx="45" cy="21" r="1.4" fill="#fff"/>',
+  "japao": '<rect width="90" height="60" fill="#ffffff"/><circle cx="45" cy="30" r="12.5" fill="#BC002D"/>',
+  "irlanda": v3("#169B62","#ffffff","#FF883E"),
+  "paises-baixos": h3("#AE1C28","#ffffff","#21468B"),
+  "belgica": v3("#000000","#FDDA24","#EF3340"),
+  "suecia": nordic("#006AA7","#FECC00"),
+  "dinamarca": nordic("#C8102E","#ffffff"),
+  "grecia": (function(){
+      var s = "";
+      for (var i = 0; i < 9; i++) s += '<rect y="' + (i * 60 / 9).toFixed(2) + '" width="90" height="' + (60 / 9 + .1).toFixed(2) + '" fill="' + (i % 2 ? "#fff" : "#0D5EAF") + '"/>';
+      s += '<rect width="33.4" height="33.4" fill="#0D5EAF"/><rect x="13.4" width="6.7" height="33.4" fill="#fff"/><rect y="13.4" width="33.4" height="6.7" fill="#fff"/>';
+      return s;
+    })(),
+  "canada": '<rect width="90" height="60" fill="#ffffff"/><rect width="22.5" height="60" fill="#FF0000"/><rect x="67.5" width="22.5" height="60" fill="#FF0000"/>'
+    + '<path fill="#FF0000" d="M45,10 L48.5,19 L55,14 L53.5,22 L61,20 L55,27 L60,29 L52,34 L54,41 L47.5,37 L47.5,48 L42.5,48 L42.5,37 L36,41 L38,34 L30,29 L35,27 L29,20 L36.5,22 L35,14 L41.5,19 Z"/>',
+  "estados-unidos": (function(){
+      var s = "";
+      for (var i = 0; i < 13; i++) s += '<rect y="' + (i * 60 / 13).toFixed(2) + '" width="90" height="' + (60 / 13 + .1).toFixed(2) + '" fill="' + (i % 2 ? "#fff" : "#B22234") + '"/>';
+      s += '<rect width="38" height="32.3" fill="#3C3B6E"/>';
+      for (var r = 0; r < 4; r++) for (var c = 0; c < 5; c++)
+        s += '<circle cx="' + (5 + c * 7) + '" cy="' + (5.5 + r * 7.2) + '" r="1.9" fill="#fff"/>';
+      return s;
+    })(),
+  "argentina": h3("#74ACDF","#ffffff","#74ACDF")
+    + (function(){
+        var s = "";
+        for (var i = 0; i < 8; i++){
+          var a = i * Math.PI / 4;
+          s += '<line x1="' + (45 + 6.5 * Math.cos(a)).toFixed(1) + '" y1="' + (30 + 6.5 * Math.sin(a)).toFixed(1)
+             + '" x2="' + (45 + 10 * Math.cos(a)).toFixed(1) + '" y2="' + (30 + 10 * Math.sin(a)).toFixed(1)
+             + '" stroke="#F6B40E" stroke-width="2.2" stroke-linecap="round"/>';
+        }
+        return s + '<circle cx="45" cy="30" r="6" fill="#F6B40E"/><circle cx="43" cy="29" r=".9" fill="#8a5a00"/><circle cx="47" cy="29" r=".9" fill="#8a5a00"/><path d="M42.5,32.5 Q45,34.5 47.5,32.5" stroke="#8a5a00" stroke-width="1.1" fill="none" stroke-linecap="round"/>';
+      })(),
+  "angola": '<rect width="90" height="30" fill="#CC092F"/><rect y="30" width="90" height="30" fill="#000000"/>'
+    + '<path d="M33,40 A14,14 0 1 1 57,40" fill="none" stroke="#F7D116" stroke-width="3.4"/>'
+    + star(45, 30, 6.5, "#F7D116")
+    + '<path d="M34,43 Q45,48 57,42" stroke="#F7D116" stroke-width="3" fill="none" stroke-linecap="round"/>',
+  "cabo-verde": '<rect width="90" height="60" fill="#003893"/>'
+    + '<rect y="29" width="90" height="5" fill="#fff"/><rect y="34" width="90" height="5" fill="#CF2027"/>'
+    + '<rect y="39" width="90" height="5" fill="#fff"/><rect y="44" width="90" height="4" fill="#F7D116"/>'
+    + (function(){
+        var s = "";
+        for (var i = 0; i < 10; i++){
+          var a = -Math.PI / 2 + i * Math.PI / 5;
+          s += star(28 + 12.5 * Math.cos(a), 30 + 12.5 * Math.sin(a), 2.6, "#F7D116");
+        }
+        return s;
+      })(),
+  "mocambique": '<rect width="90" height="60" fill="#ffffff"/>'
+    + '<rect width="90" height="18" fill="#007168"/><rect y="21" width="90" height="18" fill="#000000"/><rect y="42" width="90" height="18" fill="#D21034"/>'
+    + '<polygon points="0,0 36,30 0,60" fill="#D21034"/>'
+    + star(13, 27, 7.5, "#F7D116")
+    + '<rect x="8.5" y="32" width="9" height="6.5" rx="1" fill="#fff"/>',
+  "china": '<rect width="90" height="60" fill="#DE2910"/>'
+    + star(17, 15, 8.5, "#FFDE00")
+    + star(32, 7, 3, "#FFDE00") + star(37, 14, 3, "#FFDE00")
+    + star(37, 23, 3, "#FFDE00") + star(32, 30, 3, "#FFDE00"),
+  "india": h3("#FF9932","#ffffff","#138808")
+    + '<circle cx="45" cy="30" r="8" fill="none" stroke="#000080" stroke-width="2"/>'
+    + (function(){
+        var s = "";
+        for (var i = 0; i < 6; i++){
+          var a = i * Math.PI / 6;
+          s += '<line x1="' + (45 - 7.4 * Math.cos(a)).toFixed(1) + '" y1="' + (30 - 7.4 * Math.sin(a)).toFixed(1)
+             + '" x2="' + (45 + 7.4 * Math.cos(a)).toFixed(1) + '" y2="' + (30 + 7.4 * Math.sin(a)).toFixed(1)
+             + '" stroke="#000080" stroke-width="1.1"/>';
+        }
+        return s + '<circle cx="45" cy="30" r="1.8" fill="#000080"/>';
+      })(),
+  "turquia": '<rect width="90" height="60" fill="#E30A17"/>'
+    + '<circle cx="36" cy="30" r="15" fill="#fff"/><circle cx="40" cy="30" r="12.4" fill="#E30A17"/>'
+    + star(57, 30, 7.5, "#fff", 180)
+};
+
+function flagSVG(id){
+  return '<svg viewBox="0 0 90 60" role="img" aria-hidden="true">' + FLAGS[id] + '</svg>';
+}
+
+/* ================= países ================= */
+var COUNTRIES = [
+  {id:"portugal",     name:"Portugal",          art:"de Portugal",       easy:true,  clue:[["#046A38","verde"],["#DA291C","vermelho"]]},
+  {id:"espanha",      name:"Espanha",           art:"de Espanha",        easy:true,  clue:[["#AA151B","vermelho"],["#F1BF00","amarelo"]]},
+  {id:"franca",       name:"França",            art:"da França",         easy:true,  clue:[["#0055A4","azul"],["#ffffff","branco"],["#EF4135","vermelho"]]},
+  {id:"alemanha",     name:"Alemanha",          art:"da Alemanha",       easy:true,  clue:[["#000000","preto"],["#DD0000","vermelho"],["#FFCC00","amarelo"]]},
+  {id:"italia",       name:"Itália",            art:"de Itália",         easy:true,  clue:[["#008C45","verde"],["#ffffff","branco"],["#CD212A","vermelho"]]},
+  {id:"reino-unido",  name:"Reino Unido",       art:"do Reino Unido",    easy:true,  clue:[["#012169","azul"],["#C8102E","vermelho"],["#ffffff","branco"]]},
+  {id:"brasil",       name:"Brasil",            art:"do Brasil",         easy:true,  clue:[["#009739","verde"],["#FEDD00","amarelo"],["#012169","azul"]]},
+  {id:"japao",        name:"Japão",             art:"do Japão",          easy:true,  clue:[["#ffffff","branco"],["#BC002D","vermelho"]]},
+  {id:"irlanda",      name:"Irlanda",           art:"da Irlanda"},
+  {id:"paises-baixos",name:"Países Baixos",     art:"dos Países Baixos"},
+  {id:"belgica",      name:"Bélgica",           art:"da Bélgica"},
+  {id:"suecia",       name:"Suécia",            art:"da Suécia"},
+  {id:"dinamarca",    name:"Dinamarca",         art:"da Dinamarca"},
+  {id:"grecia",       name:"Grécia",            art:"da Grécia"},
+  {id:"canada",       name:"Canadá",            art:"do Canadá"},
+  {id:"estados-unidos",name:"Estados Unidos",   art:"dos Estados Unidos"},
+  {id:"argentina",    name:"Argentina",         art:"da Argentina"},
+  {id:"angola",       name:"Angola",            art:"de Angola"},
+  {id:"cabo-verde",   name:"Cabo Verde",        art:"de Cabo Verde"},
+  {id:"mocambique",   name:"Moçambique",        art:"de Moçambique"},
+  {id:"china",        name:"China",             art:"da China"},
+  {id:"india",        name:"Índia",             art:"da Índia"},
+  {id:"turquia",      name:"Turquia",           art:"da Turquia"}
+];
+var PRAISES = ["Muito bem!","Boa! Acertaste!","Fantástico!","É isso mesmo!","Uau, muito bem!"];
+var STAR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2l2.9 6.2 6.8.8-5 4.7 1.3 6.7L12 17.3l-6 3.3 1.3-6.7-5-4.7 6.8-.8z"/></svg>';
+
+/* ================= coruja Lila ================= */
+var OWL = '<svg viewBox="0 0 200 215" aria-hidden="true">'
+  + '<polygon points="38,52 30,8 66,34" fill="#0b7d8c"/><polygon points="162,52 170,8 134,34" fill="#0b7d8c"/>'
+  + '<ellipse cx="26" cy="128" rx="17" ry="40" fill="#0b7d8c" transform="rotate(14 26 128)"/>'
+  + '<g class="wing-r"><ellipse cx="174" cy="128" rx="17" ry="40" fill="#0b7d8c" transform="rotate(-14 174 128)"/></g>'
+  + '<ellipse cx="100" cy="118" rx="74" ry="86" fill="#0ea5b7"/>'
+  + '<ellipse cx="100" cy="148" rx="46" ry="52" fill="#fff3d6"/>'
+  + '<circle cx="84" cy="140" r="5" fill="#f2cf8f"/><circle cx="116" cy="140" r="5" fill="#f2cf8f"/>'
+  + '<circle cx="100" cy="160" r="5" fill="#f2cf8f"/><circle cx="82" cy="176" r="5" fill="#f2cf8f"/><circle cx="118" cy="176" r="5" fill="#f2cf8f"/>'
+  + '<circle cx="68" cy="82" r="31" fill="#ffffff"/><circle cx="132" cy="82" r="31" fill="#ffffff"/>'
+  + '<g class="eye"><circle cx="68" cy="84" r="13" fill="#123a52"/><circle cx="72.5" cy="79" r="4.2" fill="#fff"/></g>'
+  + '<g class="eye"><circle cx="132" cy="84" r="13" fill="#123a52"/><circle cx="136.5" cy="79" r="4.2" fill="#fff"/></g>'
+  + '<circle cx="40" cy="112" r="10" fill="#ffb3a0" opacity=".85"/><circle cx="160" cy="112" r="10" fill="#ffb3a0" opacity=".85"/>'
+  + '<path d="M86,102 Q100,96 114,102 Q106,118 100,119 Q94,118 86,102 Z" fill="#ff9f1c"/>'
+  + '<ellipse cx="72" cy="206" rx="16" ry="7" fill="#ff9f1c"/><ellipse cx="128" cy="206" rx="16" ry="7" fill="#ff9f1c"/>'
+  + '</svg>';
+document.querySelectorAll("[data-owl]").forEach(function(el){ el.innerHTML = OWL; });
+document.querySelectorAll("[data-samples]").forEach(function(el){
+  el.innerHTML = el.getAttribute("data-samples").split(",").map(function(id){
+    return '<span class="mini">' + flagSVG(id) + '</span>';
+  }).join("");
+});
+document.getElementById("party-stars").innerHTML = STAR_SVG.repeat(5);
+
+/* ================= som ================= */
+var soundOn = true;
+var voice = new Audio();
+voice.preload = "auto";
+var voiceQueue = [], voiceDone = null;
+
+function playVoice(files, onDone){
+  stopVoice();
+  if (!soundOn){ if (onDone) setTimeout(onDone, 400); return; }
+  voiceQueue = files.slice();
+  voiceDone = onDone || null;
+  nextVoice();
+}
+function nextVoice(){
+  if (!voiceQueue.length){
+    var cb = voiceDone; voiceDone = null;
+    if (cb) cb();
+    return;
+  }
+  var file = voiceQueue.shift(); voiceFile = file;
+  voice.src = "assets/audio/" + file + ".mp3";
+  voice.play().catch(function(){ speakFile(file); });
+}
+voice.addEventListener("ended", nextVoice);
+var voiceFile = null;
+voice.addEventListener("error", function(){ if (voiceFile) speakFile(voiceFile); });
+function speakFile(file){
+  var text = voiceText(file);
+  if (!text || !("speechSynthesis" in window)){ nextVoice(); return; }
+  var u = new SpeechSynthesisUtterance(text);
+  u.lang = "pt-PT"; u.rate = 0.92;
+  var vs = speechSynthesis.getVoices().filter(function(v){ return v.lang && v.lang.toLowerCase().indexOf("pt") === 0; });
+  if (vs.length) u.voice = vs[0];
+  u.onend = nextVoice; u.onerror = nextVoice;
+  speechSynthesis.speak(u);
+}
+function voiceText(file){
+  if (file === "ola") return "Olá! Eu sou a Lila. Vamos adivinhar bandeiras?";
+  if (file.indexOf("quase") === 0) return "Quase! Tenta outra vez.";
+  if (file === "dica") return "Olha bem: a bandeira certa está a brilhar!";
+  if (file === "festa") return "Parabéns! Juntaste cinco estrelas!";
+  var m = file.match(/^(q|pista|ok)-(.+)$/);
+  if (!m) return null;
+  var c = COUNTRIES.filter(function(x){ return x.id === m[2]; })[0];
+  if (!c) return null;
+  if (m[1] === "q") return "Onde está a bandeira " + c.art + "?";
+  if (m[1] === "ok") return "Muito bem! É a bandeira " + c.art + "!";
+  if (c.clue){
+    var names = c.clue.map(function(x){ return x[1]; });
+    return "Pista: tem " + (names.length > 1 ? names.slice(0,-1).join(", ") + " e " + names[names.length-1] : names[0]) + ".";
+  }
+  return null;
+}
+function stopVoice(){
+  voiceQueue = []; voiceDone = null; voiceFile = null; if ("speechSynthesis" in window) speechSynthesis.cancel();
+  try { voice.pause(); voice.removeAttribute("src"); voice.load(); } catch(e){}
+}
+
+var audioCtx = null;
+function tone(freq, t0, dur, type, vol){
+  if (!soundOn) return;
+  try{
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || "sine"; o.frequency.value = freq;
+    var start = audioCtx.currentTime + t0;
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.exponentialRampToValueAtTime(vol || 0.16, start + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(start); o.stop(start + dur + 0.05);
+  }catch(e){}
+}
+function sfxPop(){ tone(620, 0, 0.12, "sine", 0.12); }
+function sfxWrong(){ tone(300, 0, 0.18, "sine", 0.1); tone(240, 0.13, 0.22, "sine", 0.1); }
+function sfxWin(){ [523,659,784,1047].forEach(function(f,i){ tone(f, i*0.11, 0.34, "triangle", 0.18); }); }
+function sfxParty(){ [523,659,784,1047,784,1047,1319].forEach(function(f,i){ tone(f, i*0.14, 0.4, "triangle", 0.18); }); }
+
+var ICON_SOUND_ON  = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>';
+var ICON_SOUND_OFF = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.6 3l2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4-2.7-2.7z"/></svg>';
+var btnSound = document.getElementById("btn-sound");
+function renderSoundBtn(){ btnSound.innerHTML = soundOn ? ICON_SOUND_ON : ICON_SOUND_OFF; }
+renderSoundBtn();
+btnSound.addEventListener("click", function(){
+  soundOn = !soundOn;
+  renderSoundBtn();
+  if (!soundOn) stopVoice(); else sfxPop();
+});
+
+/* ================= confete ================= */
+var CONFETTI_COLORS = ["#ff7a59","#ffb703","#0ea5b7","#4fbf72","#ef476f","#4361ee","#ffd93b"];
+function confetti(n){
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  for (var i = 0; i < n; i++){
+    var p = document.createElement("div");
+    p.className = "confetti";
+    var size = 7 + Math.random() * 8;
+    p.style.left = (Math.random() * 100) + "vw";
+    p.style.width = size + "px";
+    p.style.height = (Math.random() < 0.4 ? size : size * 0.45) + "px";
+    if (Math.random() < 0.3) p.style.borderRadius = "50%";
+    p.style.background = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
+    p.style.setProperty("--sway", (Math.random() * 160 - 80) + "px");
+    p.style.setProperty("--spin", (Math.random() * 900 - 450) + "deg");
+    p.style.animationDuration = (2.2 + Math.random() * 1.8) + "s";
+    p.style.animationDelay = (Math.random() * 0.5) + "s";
+    document.body.appendChild(p);
+    (function(el){ setTimeout(function(){ el.remove(); }, 4800); })(p);
+  }
+}
+
+/* ================= jogo ================= */
+var GOAL = 5, OPTIONS = 5;
+var mode = "easy", pool = [], deck = [], stars = 0;
+var target = null, wrongs = 0, locked = false, advanceTimer = null, advanceToken = 0;
+
+var screens = { start: document.getElementById("screen-start"),
+                game:  document.getElementById("screen-game"),
+                party: document.getElementById("screen-party") };
+function show(name){
+  Object.keys(screens).forEach(function(k){ screens[k].classList.toggle("active", k === name); });
+  window.scrollTo(0, 0);
+}
+function shuffle(a){
+  a = a.slice();
+  for (var i = a.length - 1; i > 0; i--){
+    var j = Math.floor(Math.random() * (i + 1));
+    var t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+  return a;
+}
+function renderStars(justAdded){
+  var track = document.getElementById("star-track");
+  track.innerHTML = "";
+  for (var i = 0; i < GOAL; i++){
+    var wrap = document.createElement("span");
+    wrap.innerHTML = STAR_SVG;
+    var svg = wrap.firstChild;
+    if (i < stars) svg.classList.add("on");
+    if (justAdded && i === stars - 1) svg.classList.add("just");
+    track.appendChild(svg);
+  }
+  track.setAttribute("aria-label", stars + " de " + GOAL + " estrelas");
+}
+
+function startGame(m){
+  mode = m;
+  pool = COUNTRIES.filter(function(c){ return mode === "hard" || c.easy; });
+  deck = shuffle(pool);
+  stars = 0;
+  renderStars(false);
+  show("game");
+  newRound();
+}
+
+function askFiles(){
+  var files = ["q-" + target.id];
+  if (mode === "easy") files.push("pista-" + target.id);
+  return files;
+}
+
+function newRound(){
+  clearTimeout(advanceTimer);
+  locked = false; wrongs = 0;
+  if (!deck.length) deck = shuffle(pool);
+  target = deck.pop();
+
+  var distractors = shuffle(pool.filter(function(c){ return c.id !== target.id; })).slice(0, OPTIONS - 1);
+  var options = shuffle(distractors.concat([target]));
+
+  document.getElementById("question").innerHTML =
+    "Onde está a bandeira <b>" + target.art + "</b>?";
+
+  var clue = document.getElementById("clue");
+  if (mode === "easy" && target.clue){
+    var names = target.clue.map(function(c){ return c[1]; });
+    var text = names.length > 1
+      ? names.slice(0, -1).join(", ") + " e " + names[names.length - 1]
+      : names[0];
+    clue.classList.remove("hidden");
+    clue.innerHTML = '<span>Pista:</span><span class="dots">'
+      + target.clue.map(function(c){ return '<span class="dot" style="background:' + c[0] + '"></span>'; }).join("")
+      + '</span><span>' + text + '</span>';
+  } else {
+    clue.classList.add("hidden");
+    clue.innerHTML = "";
+  }
+
+  var flagsEl = document.getElementById("flags");
+  flagsEl.className = "flags";
+  flagsEl.innerHTML = "";
+  options.forEach(function(c){
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "flag-card";
+    btn.setAttribute("aria-label", "Bandeira " + c.art);
+    btn.innerHTML = '<span class="flag">' + flagSVG(c.id) + '</span><span class="name">' + c.name + '</span>';
+    btn.addEventListener("click", function(){ pick(c, btn); });
+    flagsEl.appendChild(btn);
+  });
+
+  document.getElementById("btn-next").classList.remove("show");
+  var owl = document.getElementById("game-owl");
+  owl.classList.remove("celebrate");
+
+  playVoice(askFiles());
+}
+
+function pick(country, btn){
+  if (locked || btn.classList.contains("wrong")) return;
+  if (country.id === target.id){
+    locked = true;
+    btn.classList.add("correct");
+    btn.classList.remove("glow");
+    document.getElementById("flags").classList.add("reveal");
+    document.getElementById("game-owl").classList.add("celebrate");
+    stars++;
+    renderStars(true);
+    sfxWin();
+    confetti(45);
+    var idx = COUNTRIES.indexOf(target);
+    document.getElementById("question").innerHTML =
+      PRAISES[idx % PRAISES.length] + " É a bandeira <b>" + target.art + "</b>!";
+    var nextBtn = document.getElementById("btn-next");
+    nextBtn.textContent = stars >= GOAL ? "Ver a festa ★" : "Seguinte ➜";
+    nextBtn.classList.add("show");
+    var token = ++advanceToken;
+    playVoice(["ok-" + target.id], function(){
+      if (token === advanceToken) advanceTimer = setTimeout(advance, 1400);
+    });
+    advanceTimer = setTimeout(function(){
+      if (token === advanceToken) advance();
+    }, 6500); /* rede de segurança */
+  } else {
+    wrongs++;
+    btn.classList.add("wrong", "shake");
+    setTimeout(function(){ btn.classList.remove("shake"); }, 500);
+    sfxWrong();
+    document.getElementById("question").innerHTML = "Quase! Tenta outra vez.";
+    var files = ["quase-" + (1 + Math.floor(Math.random() * 3))];
+    if (wrongs >= 2){
+      files.push("dica");
+      var cards = document.querySelectorAll(".flag-card");
+      cards.forEach(function(card){
+        if (card.getAttribute("aria-label") === "Bandeira " + target.art) card.classList.add("glow");
+      });
+    }
+    playVoice(files);
+  }
+}
+
+function advance(){
+  clearTimeout(advanceTimer);
+  advanceToken++;
+  if (!locked) return;
+  locked = false;
+  if (stars >= GOAL){
+    show("party");
+    confetti(140);
+    sfxParty();
+    playVoice(["festa"]);
+  } else {
+    newRound();
+  }
+}
+
+/* ================= botões ================= */
+document.getElementById("btn-ola").addEventListener("click", function(){
+  sfxPop(); playVoice(["ola"]);
+});
+document.getElementById("btn-easy").addEventListener("click", function(){ sfxPop(); startGame("easy"); });
+document.getElementById("btn-hard").addEventListener("click", function(){ sfxPop(); startGame("hard"); });
+document.getElementById("btn-home").addEventListener("click", function(){
+  clearTimeout(advanceTimer); advanceToken++; locked = false; stopVoice(); sfxPop(); show("start");
+});
+document.getElementById("btn-repeat").addEventListener("click", function(){
+  sfxPop();
+  if (!locked) playVoice(askFiles());
+});
+document.getElementById("btn-next").addEventListener("click", advance);
+document.getElementById("btn-again").addEventListener("click", function(){ sfxPop(); startGame(mode); });
+document.getElementById("btn-change").addEventListener("click", function(){ sfxPop(); show("start"); });
+
+renderStars(false);
+
+/* ================= PWA: instalar + offline ================= */
+/* Só quando o jogo é a página principal (site ou app instalada).
+   Dentro de um iframe de pré-visualização não se regista o
+   service worker nem se oferece a instalação. */
+(function(){
+  var isTopLevel = false;
+  try { isTopLevel = window.self === window.top; } catch(e){ isTopLevel = false; }
+  var isStandalone = window.matchMedia("(display-mode: standalone)").matches
+    || window.matchMedia("(display-mode: fullscreen)").matches
+    || window.navigator.standalone === true;
+
+  if (isTopLevel && "serviceWorker" in navigator && /^https?:$/.test(window.location.protocol)){
+    window.addEventListener("load", function(){
+      /* sw.js vive na raiz do site, ao lado do index.html. Se não
+         existir (ex.: cópia só do index.html), o jogo continua a
+         funcionar e a ser instalável — só não fica offline. */
+      navigator.serviceWorker.register("sw.js").catch(function(){});
+    });
+  }
+
+  if (isTopLevel && !isStandalone){
+    var card = document.getElementById("install-card");
+    var text = document.getElementById("install-text");
+    var btn = document.getElementById("btn-install");
+    var deferredInstall = null;
+    window.addEventListener("beforeinstallprompt", function(event){
+      event.preventDefault();
+      deferredInstall = event;
+      btn.hidden = false;
+      card.hidden = false;
+    });
+    btn.addEventListener("click", function(){
+      if (!deferredInstall) return;
+      sfxPop();
+      /* Mostra a caixa de instalação do browser (API
+         BeforeInstallPromptEvent, não é window.prompt). */
+      deferredInstall["prompt"]();
+      deferredInstall.userChoice.then(function(choice){
+        if (choice.outcome === "accepted") card.hidden = true;
+        deferredInstall = null;
+      });
+    });
+    window.addEventListener("appinstalled", function(){
+      card.hidden = true;
+      deferredInstall = null;
+    });
+    /* iPhone/iPad não têm botão de instalar: mostra-se o caminho
+       manual (Partilhar -> Adicionar ao ecrã principal). */
+    var isIOS = /iphone|ipad|ipod/i.test(window.navigator.userAgent)
+      || (window.navigator.platform === "MacIntel" && window.navigator.maxTouchPoints > 1);
+    if (isIOS){
+      text.textContent =
+        "Para instalar no iPhone ou iPad: toca em Partilhar e depois em «Adicionar ao ecrã principal». Fica como uma app e funciona sem internet.";
+      card.hidden = false;
+    }
+  }
+})();
+</script>
+</body>
+</html>
