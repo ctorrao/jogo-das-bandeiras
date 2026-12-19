@@ -117,9 +117,28 @@
   .mode h2{font-family:"Baloo 2",cursive;font-size:34px;margin:8px 0 4px;font-weight:800}
   .mode p{margin:0 0 16px;font-weight:800;color:#3d6a86;font-size:16.5px}
   .mode .samples{display:flex;gap:10px;justify-content:center}
-  .mode .samples .mini{display:block;width:76px;border-radius:10px;overflow:hidden;box-shadow:0 3px 10px rgba(18,58,82,.25);
+  .mode .samples .mini{position:relative;display:block;width:76px;border-radius:10px;overflow:hidden;box-shadow:0 3px 10px rgba(18,58,82,.25);
     border:2px solid #e3eef5;line-height:0}
   .mode .samples .mini svg{width:100%;height:auto;display:block}
+
+  /* ---------- tecido das bandeiras ----------
+     Dobras suaves e luz por cima do desenho, para a bandeira
+     parecer pano a ondular e não um retângulo chapado. A luz
+     mexe-se devagar; com movimento reduzido fica parada. */
+  .mode .samples .mini::after,.flag-card .flag::after{
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    background:
+      linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,0) 24%,
+        rgba(0,0,0,0) 76%,rgba(0,0,0,.10)),
+      linear-gradient(90deg,rgba(0,0,0,.12),rgba(255,255,255,.09) 9%,rgba(0,0,0,.04) 19%,
+        rgba(255,255,255,.07) 31%,rgba(0,0,0,.08) 44%,rgba(255,255,255,.09) 57%,
+        rgba(0,0,0,.04) 70%,rgba(255,255,255,.07) 83%,rgba(0,0,0,.11));
+    background-size:100% 100%,170% 100%;
+    box-shadow:inset 0 0 0 1px rgba(0,0,0,.13),inset 0 2px 3px rgba(255,255,255,.28),
+      inset 0 -4px 6px rgba(0,0,0,.20);
+    animation:fabric 8s ease-in-out infinite alternate;
+  }
+  @keyframes fabric{from{background-position:0 0,0% 0}to{background-position:0 0,72% 0}}
   .mode .go{margin-top:18px;display:inline-block;font-family:"Baloo 2",cursive;font-size:21px;font-weight:700;
     color:#fff;padding:10px 30px;border-radius:999px}
   .mode.easy .go{background:#35a35c;box-shadow:0 5px 0 #24703e}
@@ -177,7 +196,7 @@
   @media (min-width:700px){.flag-card{width:calc(33.333% - 11px)}}
   .flag-card:hover{transform:translateY(-4px)}
   .flag-card:active{transform:scale(.96)}
-  .flag-card .flag{display:block;border-radius:13px;overflow:hidden;border:2px solid #dfeaf2}
+  .flag-card .flag{position:relative;display:block;border-radius:13px;overflow:hidden;border:2px solid #dfeaf2}
   .flag-card .flag svg{width:100%;height:auto;display:block}
   .flag-card .name{position:absolute;left:50%;bottom:-14px;transform:translateX(-50%) translateY(8px);
     background:#123a52;color:#fff;font-family:"Baloo 2",cursive;font-weight:700;font-size:17px;
@@ -223,6 +242,7 @@
 
   @media (prefers-reduced-motion: reduce){
     .cloud,.owl .eye,.owl.bob{animation:none}
+    .mode .samples .mini::after,.flag-card .flag::after{animation:none}
     .screen.active,.flag-card.correct,.party .big-stars svg{animation:none}
   }
 </style>
@@ -322,114 +342,390 @@
 
 <script>
 "use strict";
-/* ================= bandeiras (SVG desenhado, 90x60) ================= */
+/* ================= bandeiras (SVG detalhado, 90x60) =================
+   Cada bandeira segue a folha de construção oficial do país —
+   proporções das faixas, cores e emblemas (escudo e esfera
+   armilar de Portugal, brasão de Espanha, 50 estrelas dos EUA,
+   27 estrelas e faixa «Ordem e Progresso» do Brasil, cruz
+   descentrada do Reino Unido, etc.) — desenhada numa tela comum
+   de 90x60 para todas terem o mesmo tamanho no jogo. O brilho
+   de tecido (dobras e luz) é uma camada CSS por cima do SVG. */
 function star(cx, cy, r, fill, rot){
-  rot = rot || -90;
+  rot = (rot === undefined) ? -90 : rot;
   var pts = [];
   for (var i = 0; i < 10; i++){
-    var rad = (i % 2 === 0) ? r : r * 0.45;
+    var rad = (i % 2 === 0) ? r : r * 0.382;
     var a = (rot + i * 36) * Math.PI / 180;
-    pts.push((cx + rad * Math.cos(a)).toFixed(1) + "," + (cy + rad * Math.sin(a)).toFixed(1));
+    pts.push((cx + rad * Math.cos(a)).toFixed(2) + "," + (cy + rad * Math.sin(a)).toFixed(2));
   }
   return '<polygon points="' + pts.join(" ") + '" fill="' + fill + '"/>';
 }
 function v3(a,b,c){return '<rect width="30" height="60" fill="'+a+'"/><rect x="30" width="30" height="60" fill="'+b+'"/><rect x="60" width="30" height="60" fill="'+c+'"/>';}
 function h3(a,b,c){return '<rect width="90" height="20" fill="'+a+'"/><rect y="20" width="90" height="20" fill="'+b+'"/><rect y="40" width="90" height="20" fill="'+c+'"/>';}
-function nordic(bg, cross){
-  return '<rect width="90" height="60" fill="'+bg+'"/><rect x="24" width="13" height="60" fill="'+cross+'"/><rect y="23.5" width="90" height="13" fill="'+cross+'"/>';
+/* Cruz nórdica com as medidas de cada país. */
+function nordic(bg, cross, vx, vw, hy, hh){
+  return '<rect width="90" height="60" fill="'+bg+'"/>'
+    + '<rect x="'+vx+'" width="'+vw+'" height="60" fill="'+cross+'"/>'
+    + '<rect y="'+hy+'" width="90" height="'+hh+'" fill="'+cross+'"/>';
+}
+/* Faixa grossa entre dois pontos, cortada pela tela 90x60 —
+   serve para as diagonais do Reino Unido sem precisar de clipPath. */
+function band(x1, y1, x2, y2, w, fill, sx, sy){
+  var dx = x2 - x1, dy = y2 - y1, len = Math.sqrt(dx*dx + dy*dy);
+  var nx = -dy / len * w / 2, ny = dx / len * w / 2;
+  sx = sx || 0; sy = sy || 0;
+  var poly = [[x1+nx+sx,y1+ny+sy],[x2+nx+sx,y2+ny+sy],[x2-nx+sx,y2-ny+sy],[x1-nx+sx,y1-ny+sy]];
+  var edges = [
+    function(p){ return p[0] >= 0; },  function(p){ return p[0] <= 90; },
+    function(p){ return p[1] >= 0; },  function(p){ return p[1] <= 60; }
+  ];
+  var cuts = [
+    function(a,b){ var t = a[0]/(a[0]-b[0]); return [0, a[1]+t*(b[1]-a[1])]; },
+    function(a,b){ var t = (90-a[0])/(b[0]-a[0]); return [90, a[1]+t*(b[1]-a[1])]; },
+    function(a,b){ var t = a[1]/(a[1]-b[1]); return [a[0]+t*(b[0]-a[0]), 0]; },
+    function(a,b){ var t = (60-a[1])/(b[1]-a[1]); return [a[0]+t*(b[0]-a[0]), 60]; }
+  ];
+  for (var e = 0; e < 4; e++){
+    var out = [];
+    for (var i = 0; i < poly.length; i++){
+      var cur = poly[i], prev = poly[(i + poly.length - 1) % poly.length];
+      var curIn = edges[e](cur), prevIn = edges[e](prev);
+      if (curIn && !prevIn) out.push(cuts[e](prev, cur));
+      if (curIn) out.push(cur);
+      if (!curIn && prevIn) out.push(cuts[e](prev, cur));
+    }
+    poly = out;
+  }
+  return '<polygon points="' + poly.map(function(p){
+    return p[0].toFixed(2) + "," + p[1].toFixed(2);
+  }).join(" ") + '" fill="' + fill + '"/>';
+}
+
+/* Portugal: esfera armilar amarela sobre a fronteira verde/vermelho,
+   escudo branco com as 5 quinas azuis e 7 castelos na bordadura. */
+function flagPortugal(){
+  var s = '<rect width="36" height="60" fill="#046A38"/><rect x="36" width="54" height="60" fill="#DA291C"/>';
+  var cx = 36, cy = 30;
+  s += '<circle cx="'+cx+'" cy="'+cy+'" r="13.5" fill="#FFE900"/>';
+  s += '<g fill="none" stroke="#C79A00" stroke-width="1.5">'
+     + '<ellipse cx="'+cx+'" cy="'+cy+'" rx="13.5" ry="4.6"/>'
+     + '<ellipse cx="'+cx+'" cy="'+cy+'" rx="4.6" ry="13.5"/>'
+     + '<ellipse cx="'+cx+'" cy="'+cy+'" rx="13.5" ry="5" transform="rotate(-23.5 '+cx+' '+cy+')"/>'
+     + '<circle cx="'+cx+'" cy="'+cy+'" r="13.5" stroke-width="2.4"/>'
+     + '</g>';
+  /* escudo: bordadura vermelha, campo branco */
+  s += '<path d="M29.6,22.4 H42.4 V31 Q42.4,37.2 36,39.4 Q29.6,37.2 29.6,31 Z" fill="#DA291C"/>';
+  s += '<path d="M31.5,24.3 H40.5 V31 Q40.5,35.6 36,37.3 Q31.5,35.6 31.5,31 Z" fill="#ffffff"/>';
+  /* 7 castelos amarelos na bordadura */
+  var castles = [[30.55,26],[30.55,30.2],[31.3,34.2],[36,38.1],[40.7,34.2],[41.45,30.2],[41.45,26]];
+  castles.forEach(function(p){
+    s += '<path transform="translate('+p[0]+' '+p[1]+')" fill="#FFE900" '
+       + 'd="M-0.95,1.05 V-0.45 H-0.45 V-1.05 H0.45 V-0.45 H0.95 V1.05 Z"/>';
+  });
+  /* 5 quinas azuis em cruz, cada uma com 5 besantes brancos */
+  var quinas = [[36,27.1],[33,30.5],[36,30.5],[39,30.5],[36,33.9]];
+  quinas.forEach(function(p){
+    s += '<path transform="translate('+p[0]+' '+p[1]+')" fill="#002D72" '
+       + 'd="M-1.25,-1.6 H1.25 V0.5 Q1.25,1.35 0,1.75 Q-1.25,1.35 -1.25,0.5 Z"/>';
+    [[0,-0.85],[-0.62,0],[0,0],[0.62,0],[0,0.85]].forEach(function(d){
+      s += '<circle cx="'+(p[0]+d[0])+'" cy="'+(p[1]+d[1])+'" r="0.3" fill="#fff"/>';
+    });
+  });
+  return s;
+}
+
+/* Espanha: brasão com coroa, quartéis de Castela, Leão, Aragão e
+   Navarra, escudete azul dos Bourbons e as Colunas de Hércules. */
+function flagEspanha(){
+  var s = '<rect width="90" height="60" fill="#AA151B"/><rect y="15" width="90" height="30" fill="#F1BF00"/>';
+  var cx = 29;
+  /* colunas de Hércules com fita vermelha */
+  [-9.6, 9.6].forEach(function(off){
+    var x = cx + off;
+    s += '<path d="M'+(x-2.6)+',24 Q'+(x+3)+',28 '+(x-2.6)+',32 Q'+(x+3)+',36 '+(x-2.6)+',40" '
+       + 'fill="none" stroke="#AA151B" stroke-width="1.7"/>';
+    s += '<rect x="'+(x-1.5)+'" y="22.6" width="3" height="2" fill="#C79A00"/>';
+    s += '<rect x="'+(x-1.3)+'" y="24.6" width="2.6" height="15.4" fill="#E8E4DA"/>';
+    s += '<line x1="'+x+'" y1="24.6" x2="'+x+'" y2="40" stroke="#B9B2A2" stroke-width="0.7"/>';
+    s += '<rect x="'+(x-1.5)+'" y="40" width="3" height="2" fill="#C79A00"/>';
+    s += '<circle cx="'+x+'" cy="20.6" r="1.9" fill="#F1BF00" stroke="#C79A00" stroke-width="0.6"/>';
+  });
+  /* coroa real */
+  s += '<path d="M'+(cx-5.4)+',23.4 Q'+(cx-5.2)+',16.8 '+cx+',15.6 Q'+(cx+5.2)+',16.8 '+(cx+5.4)+',23.4 Z" fill="#AA151B"/>';
+  s += '<g fill="none" stroke="#E3A008" stroke-width="1.5">'
+     + '<path d="M'+(cx-5.4)+',23.4 Q'+(cx-4.6)+',17 '+cx+',15.8"/>'
+     + '<path d="M'+(cx+5.4)+',23.4 Q'+(cx+4.6)+',17 '+cx+',15.8"/>'
+     + '<path d="M'+cx+',23.4 V15.8"/></g>';
+  s += '<rect x="'+(cx-5.8)+'" y="23.2" width="11.6" height="2.4" rx="0.8" fill="#F1BF00" stroke="#C79A00" stroke-width="0.5"/>';
+  s += '<circle cx="'+cx+'" cy="14.6" r="1.15" fill="#2E5FA3"/>';
+  s += '<path d="M'+cx+',11.6 V13.5 M'+(cx-0.95)+',12.5 H'+(cx+0.95)+'" stroke="#E3A008" stroke-width="0.9"/>';
+  /* escudo esquartelado */
+  var x0 = cx - 6.4, x1 = cx + 6.4, y0 = 25.8, ym = 33.4;
+  function castle(x, y){
+    return '<g fill="#F1BF00"><rect x="'+(x-1.9)+'" y="'+(y-0.6)+'" width="3.8" height="3.4"/>'
+      + '<rect x="'+(x-2.3)+'" y="'+(y-2.6)+'" width="1.3" height="3.2"/>'
+      + '<rect x="'+(x-0.65)+'" y="'+(y-3.1)+'" width="1.3" height="3.7"/>'
+      + '<rect x="'+(x+1)+'" y="'+(y-2.6)+'" width="1.3" height="3.2"/></g>'
+      + '<rect x="'+(x-0.55)+'" y="'+(y+1.2)+'" width="1.1" height="1.6" fill="#AA151B"/>';
+  }
+  function lion(x, y){
+    return '<path transform="translate('+x+' '+y+')" fill="#7A1E5E" d="M1.9,-3.1 L2.7,-2.2 L2,-1.5 '
+      + 'L2.6,0.4 L1.6,0.9 L1.9,3.2 L0.9,3.2 L0.2,1.2 L-0.9,2.2 L-1.4,3.2 L-2.3,3.2 L-1.7,0.9 '
+      + 'L-2.6,-0.6 L-2,-2.4 L-2.9,-3.3 L-1.9,-3.5 L-1.2,-2.7 L0.2,-3.4 Z"/>';
+  }
+  s += '<rect x="'+x0+'" y="'+y0+'" width="6.4" height="'+(ym-y0)+'" fill="#AA151B"/>';
+  s += '<rect x="'+cx+'" y="'+y0+'" width="6.4" height="'+(ym-y0)+'" fill="#F4F1E8"/>';
+  s += '<path d="M'+x0+','+ym+' H'+cx+' V42.6 Q'+(cx-4.6)+',41.8 '+x0+',38.6 Z" fill="#F4F1E8"/>';
+  s += '<path d="M'+cx+','+ym+' H'+x1+' V38.6 Q'+(cx+4.6)+',41.8 '+cx+',42.6 Z" fill="#F1BF00"/>';
+  for (var i = 0; i < 4; i++)
+    s += '<rect x="'+(cx+0.7+i*1.55)+'" y="'+ym+'" width="0.85" height="6.4" fill="#AA151B"/>';
+  s += castle(cx - 3.2, 29.9);
+  s += lion(cx + 3.2, 29.7);
+  s += lion(cx - 3.2, 37.2);
+  /* romã de Granada na ponta */
+  s += '<circle cx="'+cx+'" cy="41.2" r="1.35" fill="#C0392B"/>'
+     + '<path d="M'+(cx-0.9)+',40.1 Q'+cx+',38.9 '+(cx+0.9)+',40.1 Q'+cx+',40.9 '+(cx-0.9)+',40.1" fill="#2E7D32"/>';
+  /* escudete azul com 3 flores-de-lis */
+  s += '<path d="M'+(cx-2.5)+',30.6 H'+(cx+2.5)+' V34.6 Q'+(cx+2.5)+',37 '+cx+',37.9 Q'+(cx-2.5)+',37 '+(cx-2.5)+',34.6 Z" '
+     + 'fill="#2E5FA3" stroke="#AA151B" stroke-width="0.8"/>';
+  [[cx-1.25,32.6],[cx+1.25,32.6],[cx,35.3]].forEach(function(p){
+    s += '<path transform="translate('+p[0]+' '+p[1]+')" fill="#F1BF00" '
+       + 'd="M0,-1.25 Q0.55,-0.4 0.3,0.35 L0.95,-0.25 Q1.15,0.6 0.45,0.8 L0.45,1.25 H-0.45 L-0.45,0.8 '
+       + 'Q-1.15,0.6 -0.95,-0.25 L-0.3,0.35 Q-0.55,-0.4 0,-1.25 Z"/>';
+  });
+  s += '<path d="M'+x0+','+y0+' H'+x1+' V38.6 Q'+x1+',42 '+cx+',43.4 Q'+x0+',42 '+x0+',38.6 Z" '
+     + 'fill="none" stroke="#8A6D00" stroke-width="0.8"/>';
+  return s;
+}
+
+/* Reino Unido: diagonais brancas, diagonais vermelhas descentradas
+   (o branco largo fica por cima no canto superior do mastro) e a
+   cruz vermelha de São Jorge com orla branca. */
+function flagReinoUnido(){
+  var s = '<rect width="90" height="60" fill="#012169"/>';
+  s += band(0, 0, 90, 60, 12, "#ffffff");
+  s += band(0, 60, 90, 0, 12, "#ffffff");
+  s += band(0, 0, 45, 30, 4, "#C8102E", -1.11, 1.66);
+  s += band(90, 60, 45, 30, 4, "#C8102E", 1.11, -1.66);
+  s += band(0, 60, 45, 30, 4, "#C8102E", -1.11, -1.66);
+  s += band(90, 0, 45, 30, 4, "#C8102E", 1.11, 1.66);
+  s += '<rect x="35" width="20" height="60" fill="#ffffff"/><rect y="20" width="90" height="20" fill="#ffffff"/>';
+  s += '<rect x="39" width="12" height="60" fill="#C8102E"/><rect y="24" width="90" height="12" fill="#C8102E"/>';
+  return s;
+}
+
+/* Brasil: losango amarelo, círculo azul com faixa branca curva
+   «Ordem e Progresso» e as 27 estrelas (Cruzeiro do Sul incluído). */
+function flagBrasil(){
+  var s = '<rect width="90" height="60" fill="#009739"/>'
+    + '<polygon points="45,4.5 85.5,30 45,55.5 4.5,30" fill="#FEDD00"/>'
+    + '<circle cx="45" cy="30" r="15" fill="#012169"/>';
+  var stars = [
+    [37,22.8,1.4],
+    [53,34.8,1.25],[53,40.2,1.4],[50.4,37.6,1.1],[55.6,38.2,1],[54.3,38.9,0.6],
+    [34.5,39.5,0.8],[38,39,0.95],[41,41.5,0.9],[44.5,39,0.8],[47.5,41,0.75],
+    [37,41,0.6],[42.5,43.5,0.8],[46,43.8,0.65],[49.5,43,0.6],[39.5,37,0.6],
+    [43,35,0.7],[46.5,34.5,0.6],[49,33,0.55],[36,38.8,0.55],[50.5,42.5,0.5],
+    [40.5,43.2,0.55],[45,36.8,0.5],[48,37.5,0.5],[41.5,38.8,0.5],[38.5,42.5,0.5],
+    [44,44.2,0.5]
+  ];
+  stars.forEach(function(p){ s += star(p[0], p[1], p[2], "#ffffff"); });
+  s += '<path d="M31.7,34.7 Q45,27.1 58.7,23.6 L59.5,27.8 Q45.7,31.6 32.5,38.8 Z" fill="#ffffff"/>';
+  s += '<text x="45.4" y="31.6" font-family="Arial Narrow, Arial, sans-serif" font-size="3.5" '
+     + 'font-weight="700" fill="#009739" text-anchor="middle" textLength="26.5" '
+     + 'lengthAdjust="spacingAndGlyphs" transform="rotate(-13 45.4 30.3)">ORDEM E PROGRESSO</text>';
+  return s;
+}
+
+/* Canadá: faixas 1:2:1 e folha de ácer de 11 pontas. */
+function flagCanada(){
+  var leaf = "45,8.5 47.3,15.8 51.6,11.8 50.9,17.8 56.1,14.8 54.9,20.8 60.6,19.3 56.6,25.2 "
+    + "61.1,27.7 53.6,30.7 55.6,37.2 48.3,34 48.3,41.2 46.9,41.2 46.9,49.5 43.1,49.5 43.1,41.2 "
+    + "41.7,41.2 41.7,34 34.4,37.2 36.4,30.7 28.9,27.7 33.4,25.2 29.4,19.3 35.1,20.8 33.9,14.8 "
+    + "39.1,17.8 38.4,11.8 42.7,15.8";
+  return '<rect width="90" height="60" fill="#ffffff"/>'
+    + '<rect width="22.5" height="60" fill="#FF0000"/><rect x="67.5" width="22.5" height="60" fill="#FF0000"/>'
+    + '<polygon points="' + leaf + '" fill="#FF0000"/>';
+}
+
+/* EUA: 13 faixas e 50 estrelas em 9 filas (6-5-6-5…). */
+function flagEUA(){
+  var s = "";
+  for (var i = 0; i < 13; i++)
+    s += '<rect y="' + (i * 60 / 13).toFixed(2) + '" width="90" height="' + (60 / 13 + .1).toFixed(2)
+       + '" fill="' + (i % 2 ? "#ffffff" : "#B22234") + '"/>';
+  s += '<rect width="36" height="32.31" fill="#3C3B6E"/>';
+  for (var r = 0; r < 9; r++){
+    var n = (r % 2 === 0) ? 6 : 5;
+    for (var c = 0; c < n; c++){
+      var x = (n === 6) ? 3.4 + c * 5.85 : 6.3 + c * 5.85;
+      s += star(x, 3.23 * (r + 1), 1.72, "#ffffff");
+    }
+  }
+  return s;
+}
+
+/* Argentina: Sol de Maio com 16 raios alternados retos e ondulados. */
+function flagArgentina(){
+  var s = h3("#74ACDF", "#ffffff", "#74ACDF");
+  for (var i = 0; i < 16; i++){
+    var a = i * Math.PI / 8;
+    var px = function(r, da){ return (45 + r * Math.cos(a + da)).toFixed(2) + "," + (30 + r * Math.sin(a + da)).toFixed(2); };
+    if (i % 2 === 0){
+      s += '<polygon points="' + px(5.6, -0.1) + " " + px(11.2, 0) + " " + px(5.6, 0.1)
+         + '" fill="#F6B40E" stroke="#C47F02" stroke-width="0.45"/>';
+    } else {
+      s += '<path d="M' + px(5.6, -0.11) + ' Q' + px(8.6, 0.16) + " " + px(11, 0.02)
+         + ' Q' + px(8.6, -0.05) + " " + px(5.6, 0.11)
+         + ' Z" fill="#F6B40E" stroke="#C47F02" stroke-width="0.45"/>';
+    }
+  }
+  s += '<circle cx="45" cy="30" r="6.1" fill="#F6B40E" stroke="#C47F02" stroke-width="0.7"/>';
+  s += '<g fill="none" stroke="#8A5A00" stroke-width="0.75" stroke-linecap="round">'
+     + '<path d="M41.6,27.6 Q42.8,26.9 44,27.6"/><path d="M46,27.6 Q47.2,26.9 48.4,27.6"/>'
+     + '<path d="M45,28.6 L44.5,31.2 Q45,31.8 45.7,31.4"/>'
+     + '<path d="M43.2,33.4 Q45,34.4 46.8,33.4"/></g>';
+  s += '<circle cx="42.8" cy="28.7" r="0.55" fill="#8A5A00"/><circle cx="47.2" cy="28.7" r="0.55" fill="#8A5A00"/>';
+  return s;
+}
+
+/* Angola: meia roda dentada, catana e estrela, tudo amarelo. */
+function flagAngola(){
+  var s = '<rect width="90" height="30" fill="#CC092F"/><rect y="30" width="90" height="30" fill="#000000"/>';
+  var cx = 43, cy = 30, i, a;
+  for (i = 0; i <= 10; i++){
+    a = (95 + i * 17) * Math.PI / 180;
+    var tx = cx + 14.6 * Math.cos(a), ty = cy + 14.6 * Math.sin(a);
+    s += '<rect x="-1.7" y="-2.5" width="3.4" height="5" fill="#F7D116" '
+       + 'transform="translate(' + tx.toFixed(2) + ' ' + ty.toFixed(2) + ') rotate('
+       + (95 + i * 17 + 90) + ')"/>';
+  }
+  s += '<path d="M' + (cx + 13 * Math.cos(1.66)).toFixed(2) + ',' + (cy + 13 * Math.sin(1.66)).toFixed(2)
+     + ' A13,13 0 1 1 ' + (cx + 13 * Math.cos(-1.66)).toFixed(2) + ',' + (cy + 13 * Math.sin(-1.66)).toFixed(2)
+     + '" fill="none" stroke="#F7D116" stroke-width="3.6"/>';
+  /* catana: lâmina curva à direita, cabo em baixo */
+  s += '<path d="M59.5,13.2 Q64.5,28.5 54.5,42.8 Q49,50 41,49.4 Q51.5,43.5 55.6,31 '
+     + 'Q58,22 54.6,15.6 Q57.2,13.4 59.5,13.2 Z" fill="#F7D116"/>';
+  s += '<rect x="35.5" y="46.4" width="7" height="3.1" rx="1.4" fill="#F7D116" '
+     + 'transform="rotate(-14 39 48)"/>';
+  s += star(43, 29, 7.2, "#F7D116");
+  return s;
+}
+
+/* Cabo Verde: faixas 6:1:1:1:3 e círculo de 10 estrelas
+   centrado na faixa vermelha, a 3/8 do comprimento. */
+function flagCaboVerde(){
+  var s = '<rect width="90" height="60" fill="#003893"/>'
+    + '<rect y="30" width="90" height="5" fill="#ffffff"/>'
+    + '<rect y="35" width="90" height="5" fill="#CF2027"/>'
+    + '<rect y="40" width="90" height="5" fill="#ffffff"/>';
+  for (var i = 0; i < 10; i++){
+    var a = -Math.PI / 2 + i * Math.PI / 5;
+    s += star(33.75 + 13.2 * Math.cos(a), 37.5 + 13.2 * Math.sin(a), 2.7, "#F7D116");
+  }
+  return s;
+}
+
+/* Moçambique: verde, preto e amarelo separados por branco,
+   triângulo vermelho com estrela, livro, AK-47 e enxada. */
+function flagMocambique(){
+  var s = '<rect width="90" height="18" fill="#007168"/>'
+    + '<rect y="18" width="90" height="2" fill="#ffffff"/>'
+    + '<rect y="20" width="90" height="20" fill="#000000"/>'
+    + '<rect y="40" width="90" height="2" fill="#ffffff"/>'
+    + '<rect y="42" width="90" height="18" fill="#FFD100"/>'
+    + '<polygon points="0,0 38,30 0,60" fill="#D21034"/>';
+  s += star(13.5, 30, 10.5, "#FFD100");
+  /* enxada (diagonal oposta, atrás da espingarda) */
+  s += '<g transform="rotate(42 13.5 30)">'
+     + '<rect x="12.7" y="19" width="1.7" height="20" rx="0.8" fill="#8A5A2B"/>'
+     + '<path d="M11,19.5 Q16.5,17.6 17.6,21.4 Q14,21.8 11.8,22.6 Z" fill="#C9CED6"/></g>';
+  /* livro aberto */
+  s += '<path d="M5.6,35.8 Q9.6,33.2 13.5,35.8 Q17.4,33.2 21.4,35.8 V41.6 '
+     + 'Q17.4,39.2 13.5,41.6 Q9.6,39.2 5.6,41.6 Z" fill="#ffffff" stroke="#9AA3AD" stroke-width="0.6"/>'
+     + '<line x1="13.5" y1="35.8" x2="13.5" y2="41.6" stroke="#9AA3AD" stroke-width="0.6"/>';
+  /* AK-47 sobre o livro */
+  s += '<g transform="rotate(-40 13.5 30)">'
+     + '<path d="M3.6,28.2 L7.4,29 L7.4,31.6 L4.4,31.9 Q3.4,30.2 3.6,28.2 Z" fill="#5B3A1E"/>'
+     + '<rect x="7.2" y="28.9" width="11.5" height="2.1" fill="#2B2B2B"/>'
+     + '<rect x="18.7" y="29.35" width="5.4" height="1.1" fill="#2B2B2B"/>'
+     + '<rect x="23.4" y="28.5" width="1.1" height="2" fill="#2B2B2B"/>'
+     + '<path d="M12.4,31 Q13,35 15.2,36.2 L16.6,34.9 Q14.8,33.6 14.4,31 Z" fill="#2B2B2B"/>'
+     + '<rect x="9.2" y="31" width="1.6" height="2.8" rx="0.6" fill="#2B2B2B" transform="rotate(14 10 32.4)"/>'
+     + '</g>';
+  return s;
+}
+
+/* China: estrela grande e 4 pequenas, cada uma com uma ponta
+   virada para a estrela grande. */
+function flagChina(){
+  var s = '<rect width="90" height="60" fill="#DE2910"/>';
+  s += star(15, 15, 9, "#FFDE00");
+  [[30,6],[36,12],[36,21],[30,27]].forEach(function(p){
+    var rot = Math.atan2(15 - p[1], 15 - p[0]) * 180 / Math.PI;
+    s += star(p[0], p[1], 3, "#FFDE00", rot);
+  });
+  return s;
+}
+
+/* Índia: chakra azul-marinho de 24 raios. */
+function flagIndia(){
+  var s = h3("#FF9932", "#ffffff", "#138808");
+  for (var i = 0; i < 24; i++){
+    var a = i * Math.PI / 12;
+    s += '<line x1="' + (45 + 1.7 * Math.cos(a)).toFixed(2) + '" y1="' + (30 + 1.7 * Math.sin(a)).toFixed(2)
+       + '" x2="' + (45 + 8.3 * Math.cos(a)).toFixed(2) + '" y2="' + (30 + 8.3 * Math.sin(a)).toFixed(2)
+       + '" stroke="#000080" stroke-width="1.05"/>';
+    var b = a + Math.PI / 24;
+    s += '<circle cx="' + (45 + 7.5 * Math.cos(b)).toFixed(2) + '" cy="' + (30 + 7.5 * Math.sin(b)).toFixed(2)
+       + '" r="0.5" fill="#000080"/>';
+  }
+  s += '<circle cx="45" cy="30" r="8.9" fill="none" stroke="#000080" stroke-width="1.9"/>';
+  s += '<circle cx="45" cy="30" r="1.9" fill="#000080"/>';
+  return s;
+}
+
+/* Grécia: 9 faixas e cantão com cruz, nas medidas oficiais. */
+function flagGrecia(){
+  var s = "";
+  for (var i = 0; i < 9; i++)
+    s += '<rect y="' + (i * 60 / 9).toFixed(2) + '" width="90" height="' + (60 / 9 + .1).toFixed(2)
+       + '" fill="' + (i % 2 ? "#ffffff" : "#0D5EAF") + '"/>';
+  s += '<rect width="33.33" height="33.33" fill="#0D5EAF"/>'
+     + '<rect x="13.33" width="6.67" height="33.33" fill="#ffffff"/>'
+     + '<rect y="13.33" width="33.33" height="6.67" fill="#ffffff"/>';
+  return s;
 }
 
 var FLAGS = {
-  "portugal": '<rect width="36" height="60" fill="#046A38"/><rect x="36" width="54" height="60" fill="#DA291C"/>'
-    + '<circle cx="36" cy="30" r="12" fill="#FFE900"/><circle cx="36" cy="30" r="7.5" fill="#DA291C"/>'
-    + '<rect x="32.5" y="25" width="7" height="10" rx="2" fill="#fff"/>',
-  "espanha": '<rect width="90" height="60" fill="#AA151B"/><rect y="15" width="90" height="30" fill="#F1BF00"/>'
-    + '<rect x="19" y="23" width="9" height="14" rx="3" fill="#AA151B"/><rect x="19" y="20" width="9" height="4" rx="1.5" fill="#AA151B"/>',
+  "portugal": flagPortugal(),
+  "espanha": flagEspanha(),
   "franca": v3("#0055A4","#ffffff","#EF4135"),
   "alemanha": h3("#000000","#DD0000","#FFCC00"),
   "italia": v3("#008C45","#ffffff","#CD212A"),
-  "reino-unido": '<rect width="90" height="60" fill="#012169"/>'
-    + '<path d="M0,0 L90,60 M90,0 L0,60" stroke="#fff" stroke-width="12"/>'
-    + '<path d="M0,0 L90,60 M90,0 L0,60" stroke="#C8102E" stroke-width="4.5"/>'
-    + '<rect x="36" width="18" height="60" fill="#fff"/><rect y="21" width="90" height="18" fill="#fff"/>'
-    + '<rect x="39.5" width="11" height="60" fill="#C8102E"/><rect y="24.5" width="90" height="11" fill="#C8102E"/>',
-  "brasil": '<rect width="90" height="60" fill="#009739"/>'
-    + '<polygon points="45,5 84,30 45,55 6,30" fill="#FEDD00"/>'
-    + '<circle cx="45" cy="30" r="13" fill="#012169"/>'
-    + '<path d="M33,25 Q45,33 57,27 L57,31 Q45,37 33,29 Z" fill="#fff"/>'
-    + '<circle cx="41" cy="37" r="1.4" fill="#fff"/><circle cx="49" cy="39" r="1.4" fill="#fff"/><circle cx="45" cy="21" r="1.4" fill="#fff"/>',
-  "japao": '<rect width="90" height="60" fill="#ffffff"/><circle cx="45" cy="30" r="12.5" fill="#BC002D"/>',
+  "reino-unido": flagReinoUnido(),
+  "brasil": flagBrasil(),
+  "japao": '<rect width="90" height="60" fill="#ffffff"/><circle cx="45" cy="30" r="18" fill="#BC002D"/>',
   "irlanda": v3("#169B62","#ffffff","#FF883E"),
   "paises-baixos": h3("#AE1C28","#ffffff","#21468B"),
   "belgica": v3("#000000","#FDDA24","#EF3340"),
-  "suecia": nordic("#006AA7","#FECC00"),
-  "dinamarca": nordic("#C8102E","#ffffff"),
-  "grecia": (function(){
-      var s = "";
-      for (var i = 0; i < 9; i++) s += '<rect y="' + (i * 60 / 9).toFixed(2) + '" width="90" height="' + (60 / 9 + .1).toFixed(2) + '" fill="' + (i % 2 ? "#fff" : "#0D5EAF") + '"/>';
-      s += '<rect width="33.4" height="33.4" fill="#0D5EAF"/><rect x="13.4" width="6.7" height="33.4" fill="#fff"/><rect y="13.4" width="33.4" height="6.7" fill="#fff"/>';
-      return s;
-    })(),
-  "canada": '<rect width="90" height="60" fill="#ffffff"/><rect width="22.5" height="60" fill="#FF0000"/><rect x="67.5" width="22.5" height="60" fill="#FF0000"/>'
-    + '<path fill="#FF0000" d="M45,10 L48.5,19 L55,14 L53.5,22 L61,20 L55,27 L60,29 L52,34 L54,41 L47.5,37 L47.5,48 L42.5,48 L42.5,37 L36,41 L38,34 L30,29 L35,27 L29,20 L36.5,22 L35,14 L41.5,19 Z"/>',
-  "estados-unidos": (function(){
-      var s = "";
-      for (var i = 0; i < 13; i++) s += '<rect y="' + (i * 60 / 13).toFixed(2) + '" width="90" height="' + (60 / 13 + .1).toFixed(2) + '" fill="' + (i % 2 ? "#fff" : "#B22234") + '"/>';
-      s += '<rect width="38" height="32.3" fill="#3C3B6E"/>';
-      for (var r = 0; r < 4; r++) for (var c = 0; c < 5; c++)
-        s += '<circle cx="' + (5 + c * 7) + '" cy="' + (5.5 + r * 7.2) + '" r="1.9" fill="#fff"/>';
-      return s;
-    })(),
-  "argentina": h3("#74ACDF","#ffffff","#74ACDF")
-    + (function(){
-        var s = "";
-        for (var i = 0; i < 8; i++){
-          var a = i * Math.PI / 4;
-          s += '<line x1="' + (45 + 6.5 * Math.cos(a)).toFixed(1) + '" y1="' + (30 + 6.5 * Math.sin(a)).toFixed(1)
-             + '" x2="' + (45 + 10 * Math.cos(a)).toFixed(1) + '" y2="' + (30 + 10 * Math.sin(a)).toFixed(1)
-             + '" stroke="#F6B40E" stroke-width="2.2" stroke-linecap="round"/>';
-        }
-        return s + '<circle cx="45" cy="30" r="6" fill="#F6B40E"/><circle cx="43" cy="29" r=".9" fill="#8a5a00"/><circle cx="47" cy="29" r=".9" fill="#8a5a00"/><path d="M42.5,32.5 Q45,34.5 47.5,32.5" stroke="#8a5a00" stroke-width="1.1" fill="none" stroke-linecap="round"/>';
-      })(),
-  "angola": '<rect width="90" height="30" fill="#CC092F"/><rect y="30" width="90" height="30" fill="#000000"/>'
-    + '<path d="M33,40 A14,14 0 1 1 57,40" fill="none" stroke="#F7D116" stroke-width="3.4"/>'
-    + star(45, 30, 6.5, "#F7D116")
-    + '<path d="M34,43 Q45,48 57,42" stroke="#F7D116" stroke-width="3" fill="none" stroke-linecap="round"/>',
-  "cabo-verde": '<rect width="90" height="60" fill="#003893"/>'
-    + '<rect y="29" width="90" height="5" fill="#fff"/><rect y="34" width="90" height="5" fill="#CF2027"/>'
-    + '<rect y="39" width="90" height="5" fill="#fff"/><rect y="44" width="90" height="4" fill="#F7D116"/>'
-    + (function(){
-        var s = "";
-        for (var i = 0; i < 10; i++){
-          var a = -Math.PI / 2 + i * Math.PI / 5;
-          s += star(28 + 12.5 * Math.cos(a), 30 + 12.5 * Math.sin(a), 2.6, "#F7D116");
-        }
-        return s;
-      })(),
-  "mocambique": '<rect width="90" height="60" fill="#ffffff"/>'
-    + '<rect width="90" height="18" fill="#007168"/><rect y="21" width="90" height="18" fill="#000000"/><rect y="42" width="90" height="18" fill="#D21034"/>'
-    + '<polygon points="0,0 36,30 0,60" fill="#D21034"/>'
-    + star(13, 27, 7.5, "#F7D116")
-    + '<rect x="8.5" y="32" width="9" height="6.5" rx="1" fill="#fff"/>',
-  "china": '<rect width="90" height="60" fill="#DE2910"/>'
-    + star(17, 15, 8.5, "#FFDE00")
-    + star(32, 7, 3, "#FFDE00") + star(37, 14, 3, "#FFDE00")
-    + star(37, 23, 3, "#FFDE00") + star(32, 30, 3, "#FFDE00"),
-  "india": h3("#FF9932","#ffffff","#138808")
-    + '<circle cx="45" cy="30" r="8" fill="none" stroke="#000080" stroke-width="2"/>'
-    + (function(){
-        var s = "";
-        for (var i = 0; i < 6; i++){
-          var a = i * Math.PI / 6;
-          s += '<line x1="' + (45 - 7.4 * Math.cos(a)).toFixed(1) + '" y1="' + (30 - 7.4 * Math.sin(a)).toFixed(1)
-             + '" x2="' + (45 + 7.4 * Math.cos(a)).toFixed(1) + '" y2="' + (30 + 7.4 * Math.sin(a)).toFixed(1)
-             + '" stroke="#000080" stroke-width="1.1"/>';
-        }
-        return s + '<circle cx="45" cy="30" r="1.8" fill="#000080"/>';
-      })(),
+  "suecia": nordic("#006AA7","#FECC00", 28.1, 11.3, 24, 12),
+  "dinamarca": nordic("#C8102E","#ffffff", 29.2, 9.7, 25.7, 8.6),
+  "grecia": flagGrecia(),
+  "canada": flagCanada(),
+  "estados-unidos": flagEUA(),
+  "argentina": flagArgentina(),
+  "angola": flagAngola(),
+  "cabo-verde": flagCaboVerde(),
+  "mocambique": flagMocambique(),
+  "china": flagChina(),
+  "india": flagIndia(),
+  /* Turquia: crescente e estrela nas medidas da lei da bandeira —
+     estrela com uma ponta virada para o mastro. */
   "turquia": '<rect width="90" height="60" fill="#E30A17"/>'
-    + '<circle cx="36" cy="30" r="15" fill="#fff"/><circle cx="40" cy="30" r="12.4" fill="#E30A17"/>'
-    + star(57, 30, 7.5, "#fff", 180)
+    + '<circle cx="30" cy="30" r="15" fill="#ffffff"/>'
+    + '<circle cx="33.75" cy="30" r="12" fill="#E30A17"/>'
+    + star(49, 30, 7.5, "#ffffff", 180)
 };
 
 function flagSVG(id){
