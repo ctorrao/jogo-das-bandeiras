@@ -824,7 +824,10 @@ function nextVoice(){
 voice.addEventListener("ended", nextVoice);
 var voiceFile = null;
 voice.addEventListener("error", function(){ if (voiceFile) speakFile(voiceFile); });
+var spokenToken = 0;
 function speakFile(file){
+  if (voiceFile !== file) return;
+  voiceFile = null;
   var text = voiceText(file);
   if (!text || !("speechSynthesis" in window)){ nextVoice(); return; }
   var u = new SpeechSynthesisUtterance(text);
